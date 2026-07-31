@@ -20,6 +20,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate required secrets
+        run: |
+          missing=0
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TF_STATE_BUCKET TF_SSH_KEY_NAME TF_SSH_ALLOWED_CIDR TF_LETSENCRYPT_EMAIL HELM_REPO_PAT; do
+            case "$name" in
+              AWS_ACCESS_KEY_ID) val='${{ secrets.AWS_ACCESS_KEY_ID }}' ;;
+              AWS_SECRET_ACCESS_KEY) val='${{ secrets.AWS_SECRET_ACCESS_KEY }}' ;;
+              TF_STATE_BUCKET) val='${{ secrets.TF_STATE_BUCKET }}' ;;
+              TF_SSH_KEY_NAME) val='${{ secrets.TF_SSH_KEY_NAME }}' ;;
+              TF_SSH_ALLOWED_CIDR) val='${{ secrets.TF_SSH_ALLOWED_CIDR }}' ;;
+              TF_LETSENCRYPT_EMAIL) val='${{ secrets.TF_LETSENCRYPT_EMAIL }}' ;;
+              HELM_REPO_PAT) val='${{ secrets.HELM_REPO_PAT }}' ;;
+            esac
+            if [ -z "$val" ]; then
+              echo "Missing repository/environment secret: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add secrets under repo infra → Settings → Secrets and variables → Actions (Repository secrets)." >&2
+            echo "If using environment production, repository secrets still apply unless overridden." >&2
+            exit 1
+          fi
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
