@@ -63,9 +63,31 @@ jobs:
       - name: Terraform apply
         run: terraform apply -auto-approve tfplan
 
+      - name: Capture Terraform outputs
+        id: tf_out
+        run: |
+          echo "elastic_ip=$(terraform output -raw elastic_ip)" >> "$GITHUB_OUTPUT"
+          echo "instance_id=$(terraform output -raw instance_id)" >> "$GITHUB_OUTPUT"
+
+      - name: Register private helm repo in ArgoCD (SSM)
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_PAT }}
+          INSTANCE_ID: ${{ steps.tf_out.outputs.instance_id }}
+          HELM_REPO_URL: ${{ vars.HELM_REPO_URL || 'https://github.com/DOAN2-UQT-KN/helm.git' }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+        run: |
+          if [ -z "$GITHUB_PAT" ]; then
+            echo "GITHUB_PAT secret is required so ArgoCD can pull the private helm repo." >&2
+            exit 1
+          fi
+          chmod +x scripts/ssm-register-helm-repo.sh
+          ./scripts/ssm-register-helm-repo.sh
+
       - name: Outputs
         run: |
           echo "### Terraform outputs" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           terraform output >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "ArgoCD helm repo credential registered via SSM." >> "$GITHUB_STEP_SUMMARY"

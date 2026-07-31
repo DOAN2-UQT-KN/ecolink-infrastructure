@@ -25,7 +25,9 @@ Before treating the AWS k3s node as live production, rotate these. Defaults in H
 
 Repo [`DOAN2-UQT-KN/helm`](https://github.com/DOAN2-UQT-KN/helm) is private. ArgoCD needs a **repository credential** on the cluster — **never commit the PAT to git**.
 
-On the EC2 node (or with `KUBECONFIG` pointing at k3s):
+**GitHub Actions (recommended):** set repository secret `GITHUB_PAT` — the Apply workflow registers the repo via SSM after bootstrap.
+
+Manual on the EC2 node (or with `KUBECONFIG` pointing at k3s):
 
 ```bash
 chmod +x infra/scripts/argocd-add-helm-repo.sh

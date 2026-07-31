@@ -141,7 +141,7 @@ Two workflows in [`.github/workflows/`](.github/workflows/) — both **workflow_
 
 | Workflow | Action |
 |----------|--------|
-| **Terraform Apply (Deploy)** | `terraform plan` → `apply` |
+| **Terraform Apply (Deploy)** | `terraform plan` → `apply` → register ArgoCD `helm` repo (SSM + `GITHUB_PAT`) |
 | **Terraform Destroy** | Nhập `destroy` để xác nhận → `terraform destroy` |
 
 Both use the `production` environment — nên bật **required reviewers** cho Destroy trong repo Settings → Environments.
@@ -156,6 +156,9 @@ Both use the `production` environment — nên bật **required reviewers** cho 
 | `TF_SSH_KEY_NAME` | EC2 key pair name |
 | `TF_SSH_ALLOWED_CIDR` | `203.0.113.10/32` |
 | `TF_LETSENCRYPT_EMAIL` | `ops@example.com` |
+| `GITHUB_PAT` | PAT read repo [`helm`](https://github.com/DOAN2-UQT-KN/helm) — ArgoCD pull charts |
+
+IAM user for CI also needs **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation` (EC2 has `AmazonSSMManagedInstanceCore`).
 
 ### Repository variables (optional)
 
@@ -166,5 +169,8 @@ Both use the `production` environment — nên bật **required reviewers** cho 
 | `ARGOCD_REPO_URL` | `https://github.com/DOAN2-UQT-KN/ecolink-argocd.git` |
 | `ARGOCD_REPO_REVISION` | `main` |
 | `ARGOCD_HOST` | `argocd.ecolink.id.vn` |
+| `HELM_REPO_URL` | `https://github.com/DOAN2-UQT-KN/helm.git` |
 
 Bootstrap S3 bucket vẫn chạy **một lần local** ([`bootstrap/`](bootstrap/)) trước khi dùng CI.
+
+Apply workflow chờ cloud-init (~5–15 ph) rồi chạy [`scripts/ssm-register-helm-repo.sh`](scripts/ssm-register-helm-repo.sh) — không cần SSH tay. Manual fallback: [`scripts/argocd-add-helm-repo.sh`](scripts/argocd-add-helm-repo.sh).

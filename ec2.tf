@@ -8,10 +8,38 @@ locals {
   })
 }
 
+resource "aws_iam_role" "k3s" {
+  name = "${var.project_name}-k3s-ec2"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+    }]
+  })
+
+  tags = {
+    Name = "${var.project_name}-k3s-ec2"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "k3s_ssm" {
+  role       = aws_iam_role.k3s.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "k3s" {
+  name = "${var.project_name}-k3s-ec2"
+  role = aws_iam_role.k3s.name
+}
+
 resource "aws_instance" "k3s" {
   ami                         = data.aws_ami.ubuntu.id
   instance_type               = var.instance_type
   key_name                    = var.ssh_key_name
+  iam_instance_profile        = aws_iam_instance_profile.k3s.name
   subnet_id                   = element(data.aws_subnets.default.ids, 0)
   vpc_security_group_ids      = [aws_security_group.k3s.id]
   associate_public_ip_address = true
