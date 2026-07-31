@@ -72,7 +72,7 @@ If [`helm`](https://github.com/DOAN2-UQT-KN/helm) is private, register a GitHub 
 
 ```bash
 ssh -i ~/.ssh/<key>.pem ubuntu@$(terraform output -raw elastic_ip)
-export GITHUB_PAT='ghp_...'
+export HELM_REPO_PAT='ghp_...'
 sudo -E bash /path/to/infra/scripts/argocd-add-helm-repo.sh
 ```
 
@@ -141,7 +141,7 @@ Two workflows in [`.github/workflows/`](.github/workflows/) — both **workflow_
 
 | Workflow | Action |
 |----------|--------|
-| **Terraform Apply (Deploy)** | `terraform plan` → `apply` → register ArgoCD `helm` repo (SSM + `GITHUB_PAT`) |
+| **Terraform Apply (Deploy)** | `terraform plan` → `apply` → register ArgoCD `helm` repo (SSM + `HELM_REPO_PAT`) |
 | **Terraform Destroy** | Nhập `destroy` để xác nhận → `terraform destroy` |
 
 Both use the `production` environment — nên bật **required reviewers** cho Destroy trong repo Settings → Environments.
@@ -156,7 +156,7 @@ Both use the `production` environment — nên bật **required reviewers** cho 
 | `TF_SSH_KEY_NAME` | EC2 key pair name |
 | `TF_SSH_ALLOWED_CIDR` | `203.0.113.10/32` |
 | `TF_LETSENCRYPT_EMAIL` | `ops@example.com` |
-| `GITHUB_PAT` | PAT read repo [`helm`](https://github.com/DOAN2-UQT-KN/helm) — ArgoCD pull charts |
+| `HELM_REPO_PAT` | PAT read repo [`helm`](https://github.com/DOAN2-UQT-KN/helm) — ArgoCD pull charts |
 
 IAM user for CI also needs **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation` (EC2 has `AmazonSSMManagedInstanceCore`).
 

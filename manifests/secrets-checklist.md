@@ -25,13 +25,13 @@ Before treating the AWS k3s node as live production, rotate these. Defaults in H
 
 Repo [`DOAN2-UQT-KN/helm`](https://github.com/DOAN2-UQT-KN/helm) is private. ArgoCD needs a **repository credential** on the cluster — **never commit the PAT to git**.
 
-**GitHub Actions (recommended):** set repository secret `GITHUB_PAT` — the Apply workflow registers the repo via SSM after bootstrap.
+**GitHub Actions (recommended):** set repository secret `HELM_REPO_PAT` — the Apply workflow registers the repo via SSM after bootstrap.
 
 Manual on the EC2 node (or with `KUBECONFIG` pointing at k3s):
 
 ```bash
 chmod +x infra/scripts/argocd-add-helm-repo.sh
-export GITHUB_PAT='ghp_your_token_here'
+export HELM_REPO_PAT='ghp_your_token_here'
 sudo -E KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./infra/scripts/argocd-add-helm-repo.sh
 ```
 
@@ -39,13 +39,13 @@ Or one-shot `kubectl`:
 
 ```bash
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-export GITHUB_PAT='ghp_your_token_here'
+export HELM_REPO_PAT='ghp_your_token_here'
 
 kubectl create secret generic repo-helm -n argocd \
   --from-literal=type=git \
   --from-literal=url=https://github.com/DOAN2-UQT-KN/helm.git \
   --from-literal=username=git \
-  --from-literal=password="$GITHUB_PAT" \
+  --from-literal=password="$HELM_REPO_PAT" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl label secret repo-helm -n argocd \

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Register the private helm repo in ArgoCD via AWS SSM (for GitHub Actions / no SSH).
-# Usage: INSTANCE_ID=i-xxx GITHUB_PAT=ghp_xxx ./ssm-register-helm-repo.sh
+# Usage: INSTANCE_ID=i-xxx HELM_REPO_PAT=ghp_xxx ./ssm-register-helm-repo.sh
 set -euo pipefail
 
 INSTANCE_ID="${INSTANCE_ID:?Set INSTANCE_ID (terraform output instance_id)}"
-GITHUB_PAT="${GITHUB_PAT:?Set GITHUB_PAT (GitHub PAT with read access to helm repo)}"
+HELM_REPO_PAT="${HELM_REPO_PAT:?Set HELM_REPO_PAT (PAT with read access to helm repo)}"
 HELM_REPO_URL="${HELM_REPO_URL:-https://github.com/DOAN2-UQT-KN/helm.git}"
 AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 SSM_WAIT_SECONDS="${SSM_WAIT_SECONDS:-360}"
@@ -78,7 +78,7 @@ fi
 echo "Registering helm repo in ArgoCD..."
 register_params=$(jq -n \
   --arg url "$HELM_REPO_URL" \
-  --arg pat "$GITHUB_PAT" \
+  --arg pat "$HELM_REPO_PAT" \
   '{commands: [
     "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml",
     ("kubectl create secret generic repo-helm -n argocd --from-literal=type=git --from-literal=url=" + $url + " --from-literal=username=git --from-literal=password=" + $pat + " --dry-run=client -o yaml | kubectl apply -f -"),
