@@ -134,4 +134,37 @@ terraform destroy
 ```
 
 This releases the EIP (Vietnix A records will need updating if you recreate later).
-# infra
+
+## GitHub Actions (manual deploy / destroy)
+
+Two workflows in [`.github/workflows/`](.github/workflows/) — both **workflow_dispatch** (bấm Run workflow trên GitHub):
+
+| Workflow | Action |
+|----------|--------|
+| **Terraform Apply (Deploy)** | `terraform plan` → `apply` |
+| **Terraform Destroy** | Nhập `destroy` để xác nhận → `terraform destroy` |
+
+Both use the `production` environment — nên bật **required reviewers** cho Destroy trong repo Settings → Environments.
+
+### Repository secrets (Settings → Secrets → Actions)
+
+| Secret | Example |
+|--------|---------|
+| `AWS_ACCESS_KEY_ID` | IAM user / role key |
+| `AWS_SECRET_ACCESS_KEY` | |
+| `TF_STATE_BUCKET` | `ecolink-tfstate-123456789012` (from bootstrap output) |
+| `TF_SSH_KEY_NAME` | EC2 key pair name |
+| `TF_SSH_ALLOWED_CIDR` | `203.0.113.10/32` |
+| `TF_LETSENCRYPT_EMAIL` | `ops@example.com` |
+
+### Repository variables (optional)
+
+| Variable | Default |
+|----------|---------|
+| `AWS_REGION` | `ap-southeast-1` |
+| `TF_STATE_KEY` | `prod/ec2-k3s/terraform.tfstate` |
+| `ARGOCD_REPO_URL` | `https://github.com/DOAN2-UQT-KN/ecolink-argocd.git` |
+| `ARGOCD_REPO_REVISION` | `main` |
+| `ARGOCD_HOST` | `argocd.ecolink.id.vn` |
+
+Bootstrap S3 bucket vẫn chạy **một lần local** ([`bootstrap/`](bootstrap/)) trước khi dùng CI.

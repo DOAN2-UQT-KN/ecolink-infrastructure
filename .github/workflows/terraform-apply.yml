@@ -1,0 +1,71 @@
+name: Terraform Apply (Deploy)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: "1.10.5"
+  TF_STATE_KEY: prod/ec2-k3s/terraform.tfstate
+
+jobs:
+  apply:
+    name: terraform apply
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+
+      - name: Write backend config
+        run: |
+          cat > backend.hcl <<EOF
+          bucket       = "${{ secrets.TF_STATE_BUCKET }}"
+          key          = "${{ vars.TF_STATE_KEY || env.TF_STATE_KEY }}"
+          region       = "${{ vars.AWS_REGION || 'ap-southeast-1' }}"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - name: Write terraform.tfvars
+        run: |
+          cat > terraform.tfvars <<EOF
+          aws_region         = "${{ vars.AWS_REGION || 'ap-southeast-1' }}"
+          ssh_key_name       = "${{ secrets.TF_SSH_KEY_NAME }}"
+          ssh_allowed_cidr   = "${{ secrets.TF_SSH_ALLOWED_CIDR }}"
+          letsencrypt_email  = "${{ secrets.TF_LETSENCRYPT_EMAIL }}"
+          argocd_repo_url      = "${{ vars.ARGOCD_REPO_URL || 'https://github.com/DOAN2-UQT-KN/ecolink-argocd.git' }}"
+          argocd_repo_revision = "${{ vars.ARGOCD_REPO_REVISION || 'main' }}"
+          argocd_host          = "${{ vars.ARGOCD_HOST || 'argocd.ecolink.id.vn' }}"
+          EOF
+
+      - name: Terraform init
+        run: terraform init -backend-config=backend.hcl
+
+      - name: Terraform plan
+        run: terraform plan -out=tfplan
+
+      - name: Terraform apply
+        run: terraform apply -auto-approve tfplan
+
+      - name: Outputs
+        run: |
+          echo "### Terraform outputs" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          terraform output >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
