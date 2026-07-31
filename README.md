@@ -174,3 +174,12 @@ IAM user for CI also needs **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation
 Bootstrap S3 bucket vẫn chạy **một lần local** ([`bootstrap/`](bootstrap/)) trước khi dùng CI.
 
 Apply workflow chờ cloud-init (~5–15 ph) rồi chạy [`scripts/ssm-register-helm-repo.sh`](scripts/ssm-register-helm-repo.sh) — không cần SSH tay. Manual fallback: [`scripts/argocd-add-helm-repo.sh`](scripts/argocd-add-helm-repo.sh).
+
+### Test 1-click deploy
+
+1. Bootstrap done → `terraform output -raw state_bucket_name` → secret **`TF_STATE_BUCKET`**
+2. All 7 secrets set (org or repo; private repo needs repo secrets or org access)
+3. GitHub → Actions → **Terraform Apply (Deploy)** → Run workflow
+4. Job summary shows **elastic_ip** → point DNS → wait bootstrap + ArgoCD sync
+
+**Do not commit:** `terraform.tfvars`, `backend.hcl`, `*.tfstate`, `.terraform/` (local only).
