@@ -1,0 +1,7 @@
+aws_region   = "ap-southeast-1"
+project_name = "ecolink"
+
+# Optional — must be globally unique if set
+# state_bucket_name = "my-org-ecolink-tfstate"
+
+state_key = "prod/ec2-k3s/terraform.tfstate"
