@@ -11,9 +11,9 @@ variable "project_name" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type (4 vCPU / 16 GB recommended for full stack)"
+  description = "EC2 instance type. t3a.large (2 vCPU / 8 GB, ~$69/mo in ap-southeast-1) fits the stack once chart CPU requests total < ~1.5 vCPU"
   type        = string
-  default     = "t3.xlarge"
+  default     = "t3a.large"
 }
 
 variable "root_volume_size_gb" {
