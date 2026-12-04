@@ -11,5 +11,10 @@ override.tf.json
 terraform.rc
 *.pem
 terraform.tfvars
+terraform.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
 secrets/
 backend.hcl
+.env
+.env.*

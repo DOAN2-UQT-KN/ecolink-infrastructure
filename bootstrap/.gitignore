@@ -3,3 +3,5 @@
 .terraform/
 crash.log
 terraform.tfvars
+*.auto.tfvars
+*.auto.tfvars.json
