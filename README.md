@@ -2,7 +2,7 @@
 
 Provisions a **single-node production** stack on AWS:
 
-1. EC2 (`t3.xlarge` by default) + **Elastic IP** + data EBS  
+1. EC2 (`t3a.large` by default — 2 vCPU / 8 GB) + **Elastic IP** + data EBS  
 2. **k3s** (Traefik included)  
 3. **cert-manager** + `ClusterIssuer` `letsencrypt-prod`  
 4. **ArgoCD** + app-of-apps from [`ecolink-argocd`](https://github.com/DOAN2-UQT-KN/ecolink-argocd)  
