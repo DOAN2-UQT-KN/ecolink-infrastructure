@@ -1,0 +1,105 @@
+name: Retry TLS certificates (SSM)
+
+# Manual helper: when cert-manager is stuck (e.g. DNS pointed elsewhere during
+# the first ACME attempts and it is now in back-off), delete the failed
+# Challenges/Orders on the k3s node so new ones are created immediately, then
+# wait and report Certificate status. Runs via SSM — no SSH key needed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      wait_minutes:
+        description: "Minutes to wait for certificates to become Ready"
+        required: false
+        default: "8"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: retry certificates
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+
+      - name: Find k3s instance
+        id: ec2
+        run: |
+          read -r INSTANCE_ID KEY_NAME < <(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=${{ vars.PROJECT_NAME || 'ecolink' }}-k3s" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].[InstanceId,KeyName]" --output text)
+          if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
+            echo "No running ecolink-k3s instance found." >&2
+            exit 1
+          fi
+          echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
+          {
+            echo "### k3s node"
+            echo "- Account: \`$(aws sts get-caller-identity --query Account --output text)\`"
+            echo "- Instance: \`$INSTANCE_ID\`"
+            echo "- SSH key pair: \`$KEY_NAME\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Reset challenges and wait for certificates
+        env:
+          INSTANCE_ID: ${{ steps.ec2.outputs.instance_id }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+        run: |
+          set -euo pipefail
+          # Script executed on the node. Exit code: 0 = all Ready, 2 = still not Ready.
+          cat > remote.sh <<EOF
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          echo "== Before"
+          kubectl get certificate -A
+          kubectl get challenge -A -o custom-columns=NS:.metadata.namespace,DOMAIN:.spec.dnsName,STATE:.status.state,REASON:.status.reason 2>/dev/null || true
+          echo "== Deleting failed/pending Challenges and Orders"
+          kubectl delete challenge,order -A --all --wait=false
+          deadline=\$(( \$(date +%s) + ${WAIT_MINUTES} * 60 ))
+          while [ \$(date +%s) -lt \$deadline ]; do
+            notready=\$(kubectl get certificate -A -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' | grep -vc True || true)
+            [ "\$notready" = "0" ] && break
+            sleep 15
+          done
+          echo "== After"
+          kubectl get certificate -A
+          kubectl get challenge -A -o custom-columns=NS:.metadata.namespace,DOMAIN:.spec.dnsName,STATE:.status.state,REASON:.status.reason 2>/dev/null || true
+          [ "\$notready" = "0" ] || exit 2
+          EOF
+
+          params=$(jq -n --rawfile s remote.sh '{commands: [$s], executionTimeout: ["1200"]}')
+          cmd_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --parameters "$params" \
+            --query Command.CommandId --output text)
+
+          # Poll instead of `aws ssm wait` (its waiter gives up after ~100s).
+          for _ in $(seq 1 $(( WAIT_MINUTES * 4 + 20 ))); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) sleep 15 ;; *) break ;; esac
+          done
+
+          out=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query "[StandardOutputContent, StandardErrorContent]" --output text)
+          echo "$out"
+          {
+            echo "### Certificates (SSM status: $status)"
+            echo '```'
+            echo "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" != "Success" ]; then
+            echo "::warning::Certificates not all Ready yet (status $status). Check the REASON column above."
+            exit 1
+          fi
