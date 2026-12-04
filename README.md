@@ -9,7 +9,7 @@ Provisions a **single-node production** stack on AWS:
 
 Apps (FE/BE/Postgres/LocalStack) continue to deploy via existing Helm charts + ArgoCD — not from this repo.
 
-DNS for `ecolink.id.vn` stays on **Vietnix**; point A records at the EIP after apply.
+Domain `ecolink.id.vn` is registered at **Vietnix**, but DNS is hosted in **Route 53**: the zone lives in [`dns/`](dns/) (created once, never destroyed) and the A records are managed by the main stack, so every apply points DNS at the new EIP automatically.
 
 ## Prerequisites
 
@@ -79,7 +79,20 @@ sudo -E bash /path/to/infra/scripts/argocd-add-helm-repo.sh
 Child ArgoCD apps should move from `Sync Unknown` / `revision must be resolved` to **Synced** after a refresh in the UI.
 
 
-After `terraform apply`, copy the **Elastic IP** and in Vietnix DNS for `ecolink.id.vn` set:
+## DNS (Route 53)
+
+One-time setup:
+
+1. Create the hosted zone — GitHub → Actions → **Terraform DNS (Route 53 zone)**, or locally:
+   ```bash
+   cd dns
+   terraform init -backend-config="bucket=<TF_STATE_BUCKET>" -backend-config="region=ap-southeast-1"
+   terraform apply
+   terraform output name_servers
+   ```
+2. In the Vietnix portal → domain `ecolink.id.vn` → **Nameservers**, replace `ns*.vietnix.net` with the 4 Route 53 name servers. `.vn` delegation can take a few hours; check with `dig +short NS ecolink.id.vn`.
+
+After that, the main stack ([`dns.tf`](dns.tf)) creates these records pointing at the EIP on every apply (TTL 300):
 
 | Name | Type | Value |
 |------|------|--------|
@@ -87,9 +100,11 @@ After `terraform apply`, copy the **Elastic IP** and in Vietnix DNS for `ecolink
 | `api` | A | `<elastic_ip>` |
 | `argocd` | A | `<elastic_ip>` |
 
+The zone must exist before the main stack is applied (it is looked up with `data "aws_route53_zone"`).
+
 Do **not** publish a public `db` record. Wait for DNS to resolve to the EIP, then cert-manager can issue Let's Encrypt certs (HTTP-01 on ports 80/443).
 
-EIP stays stable across instance replace **as long as you do not** `terraform destroy` the EIP (or release it in AWS). Idle or attached EIP costs ~$0.005/hour (Free Tier: 750h public IPv4 while attached to EC2 in first 12 months).
+A destroy + apply gets a new EIP; Route 53 records follow it automatically. The hosted zone costs ~$0.50/month and is kept across destroys. Idle or attached EIP costs ~$0.005/hour (Free Tier: 750h public IPv4 while attached to EC2 in first 12 months).
 
 ## Smoke test
 
@@ -133,7 +148,7 @@ See [manifests/secrets-checklist.md](manifests/secrets-checklist.md) before go-l
 terraform destroy
 ```
 
-This releases the EIP (Vietnix A records will need updating if you recreate later).
+This releases the EIP and deletes the A records; the Route 53 zone in `dns/` is kept (`prevent_destroy`), so the next apply restores DNS without touching Vietnix.
 
 ## GitHub Actions (manual deploy / destroy)
 
@@ -158,7 +173,7 @@ Both use the `production` environment — nên bật **required reviewers** cho 
 | `TF_LETSENCRYPT_EMAIL` | `ops@example.com` |
 | `HELM_REPO_PAT` | PAT read repo [`helm`](https://github.com/DOAN2-UQT-KN/helm) — ArgoCD pull charts |
 
-IAM user for CI also needs **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation` (EC2 has `AmazonSSMManagedInstanceCore`).
+IAM user for CI also needs **Route 53** (`route53:ListHostedZones`, `route53:GetHostedZone`, `route53:ChangeResourceRecordSets`, `route53:ListResourceRecordSets`, `route53:GetChange`, plus `route53:CreateHostedZone` for the DNS workflow) and **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation` (EC2 has `AmazonSSMManagedInstanceCore`).
 
 ### Repository variables (optional)
 
@@ -180,6 +195,6 @@ Apply workflow chờ cloud-init (~5–15 ph) rồi chạy [`scripts/ssm-register
 1. Bootstrap done → `terraform output -raw state_bucket_name` → secret **`TF_STATE_BUCKET`**
 2. All 7 secrets set (org or repo; private repo needs repo secrets or org access)
 3. GitHub → Actions → **Terraform Apply (Deploy)** → Run workflow
-4. Job summary shows **elastic_ip** → point DNS → wait bootstrap + ArgoCD sync
+4. Job summary shows **elastic_ip** + **dns_records** (DNS already updated) → wait bootstrap + ArgoCD sync
 
 **Do not commit:** `terraform.tfvars`, `backend.hcl`, `*.tfstate`, `.terraform/` (local only).

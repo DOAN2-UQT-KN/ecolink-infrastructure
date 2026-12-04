@@ -60,3 +60,21 @@ variable "argocd_host" {
   type        = string
   default     = "argocd.ecolink.id.vn"
 }
+
+variable "domain_name" {
+  description = "Apex domain hosted in Route 53 (zone created by infra/dns)"
+  type        = string
+  default     = "ecolink.id.vn"
+}
+
+variable "dns_subdomains" {
+  description = "Public subdomains pointed at the EIP (argocd_host is added automatically). Never add db."
+  type        = list(string)
+  default     = ["api"]
+}
+
+variable "dns_ttl" {
+  description = "TTL (seconds) for the A records; low so a rebuilt node is reachable quickly"
+  type        = number
+  default     = 300
+}
