@@ -175,6 +175,8 @@ Both use the `production` environment — nên bật **required reviewers** cho 
 
 IAM user for CI also needs **Route 53** (`route53:ListHostedZones`, `route53:GetHostedZone`, `route53:ChangeResourceRecordSets`, `route53:ListResourceRecordSets`, `route53:GetChange`, plus `route53:CreateHostedZone` for the DNS workflow) and **SSM**: `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation` (EC2 has `AmazonSSMManagedInstanceCore`).
 
+The **Terraform Training (Fargate job)** workflow ([`training/`](training/)) also needs `ecs:*`, `logs:*`, `ec2:ModifyInstanceMetadataOptions` and, on `role/ecolink-*`, `iam:PutRolePolicy`, `iam:GetRolePolicy`, `iam:DeleteRolePolicy`, plus `iam:CreateServiceLinkedRole` for the first ECS cluster. If the EC2 node is ever recreated, run it again with **apply** on: the metadata hop limit belongs to the instance.
+
 ### Repository variables (optional)
 
 | Variable | Default |
