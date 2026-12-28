@@ -1,0 +1,79 @@
+name: Terraform Training (Fargate job)
+
+# Creates the Fargate job behind the admin "Train" button. Run it once with "apply" off to read the
+# plan, then again with it on. Never touches the EC2 node's own stack (terraform-apply.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Create or change the resources (off: only show the plan)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: "1.10.5"
+  TF_VAR_aws_region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+
+defaults:
+  run:
+    working-directory: training
+
+jobs:
+  training:
+    name: terraform (training)
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.TF_VAR_aws_region }}
+
+      - name: Terraform init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="region=$TF_VAR_aws_region"
+
+      - name: Terraform plan
+        run: terraform plan -out=tfplan
+
+      - name: Terraform apply
+        if: inputs.apply
+        run: terraform apply -auto-approve tfplan
+
+      # The default limit of 1 stops at the node; pods are one network hop further away.
+      - name: Let pods use the node's instance role
+        if: inputs.apply
+        run: |
+          id=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=ecolink-k3s" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          aws ec2 modify-instance-metadata-options --instance-id "$id" \
+            --http-tokens required --http-put-response-hop-limit 2
+
+      - name: Helm values
+        if: inputs.apply
+        run: |
+          {
+            echo "### Copy to \`training\` in helm charts/incident-service/values.yaml"
+            echo '```json'
+            terraform output -json helm_values
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
