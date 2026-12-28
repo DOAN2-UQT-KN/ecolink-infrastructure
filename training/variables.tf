@@ -25,11 +25,11 @@ variable "api_url" {
 variable "cpu" {
   description = "Fargate CPU units (1024 = 1 vCPU)"
   type        = number
-  default     = 4096
+  default     = 1024
 }
 
 variable "memory" {
-  description = "Fargate memory in MiB; 4 vCPU needs at least 8192"
+  description = "Fargate memory in MiB; 2048 is the least AWS allows with 1 vCPU (the job peaks below 200)"
   type        = number
-  default     = 8192
+  default     = 2048
 }
